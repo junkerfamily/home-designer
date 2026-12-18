@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>On Center home designer</title>
+<meta name="claude:search" content="A top-down floor plan designer for young architects. A step-by-step wizard has you trace the house outline on a 16-inch stud grid, drop windows and doors into the outside walls, place a full bathroom and draw interior walls, then review building-code checks. Looks like a blueprint drafting sheet; similar to a simple CAD or floor plan editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2b);--paper:light-dark(#ffffff,#0c3561);--floor:light-dark(#f3f7fc,#124677);--g1:light-dark(#e2ebf5,#1a4c7e);--g2:light-dark(#bfd3ea,#2f669e);--wall:light-dark(#17212e,#f1f6ff);--ink:light-dark(#142030,#e5eef9);--mut:light-dark(#566679,#a2b6cc);--line:light-dark(#dce4ee,#1f3753);--soft:light-dark(#eef4fb,#12273e);--blue:#0f4c81;--acc:#ff6a1a;--bad:#e0243b;--ok:#1d7ae0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{background:var(--blue);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:10px max(16px,2vw)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font:700 32px/1.05 'Barlow Condensed',sans-serif;margin:0;letter-spacing:.01em}
+.brand span{font-size:14px;opacity:.8;padding-top:6px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+nav button{font:600 15px Inter,sans-serif;color:#fff;background:transparent;border:1.5px solid rgba(255,255,255,.35);border-radius:22px;padding:0 16px;min-height:40px;cursor:pointer;display:flex;align-items:center;gap:8px}
+nav button i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:rgba(255,255,255,.18)}
+nav button.on{background:#fff;color:var(--blue);border-color:#fff}
+nav button.on i{background:var(--blue);color:#fff}
+nav button.done i{background:var(--acc);color:#fff}
+nav button:disabled{opacity:.45;cursor:not-allowed}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:0}
+#stage{position:relative;background:var(--paper);overflow:hidden}
+#plan{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#plan.pan{cursor:grab}#plan.cross{cursor:crosshair}#plan.panning{cursor:grabbing}
+#hint,#status,#toast{position:absolute;font-size:14px;border-radius:8px;pointer-events:none}
+#hint{left:12px;top:12px;background:var(--blue);color:#fff;padding:7px 12px;max-width:calc(100% - 24px);font-weight:500}
+#status{left:12px;bottom:12px;background:var(--bg);border:1px solid var(--line);padding:5px 10px;color:var(--mut);font-variant-numeric:tabular-nums}
+#toast{left:50%;bottom:68px;transform:translateX(-50%);background:var(--wall);color:var(--paper);padding:8px 14px;opacity:0;transition:opacity .2s;white-space:nowrap}
+#toast.show{opacity:1}#toast.err{background:var(--bad);color:#fff}
+#tools{position:absolute;right:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#tools button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 18px Inter,sans-serif;cursor:pointer;display:grid;place-items:center}
+#tools button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tools button:disabled{opacity:.4}
+aside{border-left:1px solid var(--line);overflow:auto;padding:20px 20px 28px;background:var(--bg)}
+aside h2{font:700 30px/1.05 'Barlow Condensed',sans-serif;margin:0 0 8px}
+aside h3{font:600 20px/1.1 'Barlow Condensed',sans-serif;margin:22px 0 8px}
+aside p{margin:0 0 12px;color:var(--mut);font-size:15px}
+.note{font-size:13px;color:var(--mut);background:var(--soft);border-radius:8px;padding:8px 10px;margin-bottom:14px}
+button,select,input,textarea{font:inherit}
+.btn{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 16px;font-weight:600;font-size:15px;cursor:pointer}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:disabled{opacity:.4;cursor:not-allowed}
+.btn.danger{color:var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.row>*{flex:1 1 120px}
+label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+select,textarea{font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 10px;min-height:44px;width:100%}
+textarea{padding:8px 10px;min-height:90px;font:13px/1.4 ui-monospace,Menlo,monospace}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pal button{display:flex;align-items:center;gap:10px;text-align:left;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:8px 10px;min-height:58px;cursor:grab;touch-action:none}
+.pal button.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.pal svg{width:40px;height:40px;flex:none;fill:none;stroke:var(--ink);stroke-width:2}
+.pal b{display:block;font-size:14px;font-weight:600;line-height:1.2}
+.pal small{font-size:13px;color:var(--mut)}
+.pal .wide{grid-column:1/-1}
+.selbox{border:1.5px solid var(--acc);border-radius:12px;padding:12px;margin-top:16px}
+.selbox b{display:block;margin-bottom:8px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:6px 0 4px}
+.stats div{border-top:2px solid var(--wall);padding-top:6px}
+.stats b{display:block;font:600 28px/1.05 'Barlow Condensed',sans-serif}
+.stats span{font-size:13px;color:var(--mut)}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.checks li{display:grid;grid-template-columns:24px 1fr;gap:10px;font-size:14px}
+.checks li i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px;color:#fff;background:var(--ok)}
+.checks li.no i{background:var(--bad)}.checks li.warn i{background:var(--acc)}
+.checks small{display:block;color:var(--mut);font-size:13px}
+.navbtns{display:flex;gap:8px;margin-top:20px}.navbtns .pri{flex:1}
+details{margin-top:14px;font-size:14px;color:var(--mut)}summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:32px}
+#dlg{position:fixed;inset:0;background:rgba(5,15,30,.5);display:grid;place-items:center;padding:16px;z-index:5}
+#dlg[hidden]{display:none}
+#dlg div{background:var(--bg);border-radius:14px;padding:20px;max-width:380px;width:100%}
+#dlg p{margin:0 0 16px}
+/* plan drawing */
+#plan .floor{fill:var(--floor)}
+#plan .band{fill:var(--wall)}
+#plan .cut{fill:var(--floor)}
+#plan .sym{fill:none;stroke:var(--wall);stroke-width:1.3px;vector-effect:non-scaling-stroke}
+#plan .leaf{stroke-width:2.6px}
+#plan .thick{stroke-width:2.4px}
+#plan .dim{fill:none;stroke:var(--mut);stroke-width:1px;vector-effect:non-scaling-stroke}
+#plan text{font-family:'Barlow Condensed',sans-serif;font-weight:600;fill:var(--ink);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round}
+#plan .fx{fill:var(--paper);stroke:var(--wall);stroke-width:1.2px;vector-effect:non-scaling-stroke}
+#plan .clr{fill:var(--acc);fill-opacity:.08;stroke:var(--acc);stroke-dasharray:4 3;stroke-width:1px;vector-effect:non-scaling-stroke}
+#plan .sel{fill:var(--acc);fill-opacity:.16;stroke:var(--acc);stroke-width:2px;vector-effect:non-scaling-stroke}
+#plan .gok{fill:var(--ok);fill-opacity:.16;stroke:var(--ok);stroke-width:2px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+#plan .gbad{fill:var(--bad);fill-opacity:.16;stroke:var(--bad);stroke-width:2px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+#plan .gh{opacity:.85}
+#plan .bad .band,#plan .band.bad{fill:var(--bad)}
+#plan .draft{fill:none;stroke:var(--wall);stroke-linejoin:miter;stroke-linecap:square}
+#plan .pre{fill:none;stroke:var(--acc);stroke-width:2px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+#plan .dot{fill:var(--acc)}
+#plan .start{fill:none;stroke:var(--acc);stroke-width:2.5px;vector-effect:non-scaling-stroke}
+#plan .nar{stroke:var(--bad);stroke-width:2px;vector-effect:non-scaling-stroke;fill:none}
+#plan text.badt{fill:var(--bad)}
+#plan text.mut{fill:var(--mut);font-weight:500}
+#plan .hov{fill:var(--acc);fill-opacity:.35}
+@media(max-width:820px){
+ body{overflow:auto;height:auto}html{height:auto}
+ main{grid-template-columns:1fr;display:block}
+ #stage{height:62vh;min-height:360px}
+ aside{border-left:0;border-top:1px solid var(--line)}
+ nav{margin-left:0}
+}
+@media(max-width:600px){#status{display:none}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="2" width="30" height="30" fill="none" stroke="#fff" stroke-width="3"/><path d="M12.7 2v30M21.3 2v30" stroke="#fff" stroke-width="1.5" opacity=".6"/><path d="M2 20h12" stroke="#ff6a1a" stroke-width="3"/></svg>
+  <h1>On Center</h1><span>home designer</span>
+ </div>
+ <nav id="steps" aria-label="Wizard steps"></nav>
+</header>
+<main>
+ <section id="stage">
+  <svg id="plan" aria-label="Floor plan drawing area"></svg>
+  <div id="hint"></div>
+  <div id="toast" role="status"></div>
+  <div id="status"></div>
+  <div id="tools">
+   <button id="bUndo" title="Undo (⌘Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+   <button id="bRedo" title="Redo (⇧⌘Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+   <button id="bOut" title="Zoom out" aria-label="Zoom out">−</button>
+   <button id="bIn" title="Zoom in" aria-label="Zoom in">+</button>
+   <button id="bFit" title="Fit plan to view" aria-label="Fit plan"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  </div>
+ </section>
+ <aside id="panel"></aside>
+</main>
+<div id="dlg" hidden><div role="dialog" aria-modal="true"><p id="dlgMsg"></p><div class="row"><button class="btn" id="dlgNo">Cancel</button><button class="btn pri" id="dlgYes">Continue</button></div></div></div>
+
+<script type="module">
+{
+const M=16,EXT=6,HE=3,INT=4.5,HI=2.25,KEY='oncenter-plan-v1';
+const K={
+ win24:{cat:'win',w:24,h:36,name:'Window',size:'2′ × 3′'},
+ win36:{cat:'win',w:36,h:48,name:'Window',size:'3′ × 4′'},
+ win48:{cat:'win',w:48,h:48,name:'Window',size:'4′ × 4′'},
+ win72:{cat:'win',w:72,h:48,name:'Picture window',size:'6′ × 4′'},
+ door36:{cat:'door',w:36,name:'Entry door',size:'36″ wide'},
+ door32:{cat:'door',w:32,name:'Side door',size:'32″ wide'},
+ slide72:{cat:'slide',w:72,h:80,name:'Patio slider',size:'6′ glass'},
+ idoor30:{cat:'door',w:30,int:1,name:'Door',size:'30″'},
+ idoor32:{cat:'door',w:32,int:1,name:'Door',size:'32″'},
+ idoor36:{cat:'door',w:36,int:1,name:'Door',size:'36″'}
+};
+const STEPS=[['outline','Outline'],['openings','Windows & doors'],['rooms','Bath & walls'],['review','Review']];
+const svg=document.getElementById('plan'),panel=document.getElementById('panel'),nav=document.getElementById('steps');
+let S,V={x:-80,y:-80,s:1},hist=[],fut=[],tool=null,draft=null,drag=null,cur=null,pd=null,raf=0,space=false,gRot=0,toastT=0;
+const pointers=new Map();let pinch=null;
+
+/* ---------- helpers ---------- */
+const uid=()=>Math.random().toString(36).slice(2,9);
+const r16=v=>Math.round(v/M)*M;
+const inch=i=>i%1?(Math.floor(i)||'')+'½':String(i);
+const fi=v=>{v=Math.round(Math.abs(v)*2)/2;const f=Math.floor(v/12+1e-9),i=+(v-f*12).toFixed(1);return f?`${f}′-${inch(i)}″`:`${inch(i)}″`};
+const sqft=a=>Math.round(Math.abs(a)/144).toLocaleString();
+const P=p=>p.map(q=>q.join(',')).join(' ');
+const J=(...a)=>a.map(q=>q[0].toFixed(2)+' '+q[1].toFixed(2)).join(' L');
+const area=p=>{let a=0;for(let i=0;i<p.length;i++){const q=p[i],r=p[(i+1)%p.length];a+=q[0]*r[1]-r[0]*q[1]}return a/2};
+const edges=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]);
+const len=(a,b)=>Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+function inset(p,d){
+ const sg=area(p)>0?1:-1,n=p.length;
+ const L=edges(p).map(([a,b])=>{const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]);return a[1]===b[1]?{h:1,v:a[1]+dx*sg*d}:{h:0,v:a[0]-dy*sg*d}});
+ return p.map((pt,i)=>{let x=pt[0],y=pt[1];for(const e of[L[(i-1+n)%n],L[i]]){if(e.h)y=e.v;else x=e.v}return[x,y]});
+}
+function pip(pt,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,yi]=p[i],[xj,yj]=p[j];if((yi>pt[1])!==(yj>pt[1])&&pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi)ins=!ins}return ins}
+function segHit(a,b,c,d){
+ const x1=Math.min(a[0],b[0]),x2=Math.max(a[0],b[0]),y1=Math.min(a[1],b[1]),y2=Math.max(a[1],b[1]);
+ const X1=Math.min(c[0],d[0]),X2=Math.max(c[0],d[0]),Y1=Math.min(c[1],d[1]),Y2=Math.max(c[1],d[1]);
+ return x1<=X2&&X1<=x2&&y1<=Y2&&Y1<=y2;
+}
+function simple(p){
+ const n=p.length;if(n<4)return false;
+ for(let i=0;i<n;i++){
+  const a=p[i],b=p[(i+1)%n],c=p[(i+2)%n];
+  if(len(a,b)<M)return false;
+  if(a[0]!==b[0]&&a[1]!==b[1])return false;
+  if((a[1]===b[1]&&b[1]===c[1]&&Math.sign(b[0]-a[0])!==Math.sign(c[0]-b[0]))||(a[0]===b[0]&&b[0]===c[0]&&Math.sign(b[1]-a[1])!==Math.sign(c[1]-b[1])))return false;
+  for(let j=i+2;j<n;j++){if(i===0&&j===n-1)continue;if(segHit(a,b,p[j],p[(j+1)%n]))return false}
+ }
+ return true;
+}
+function clean(p){
+ let q=p.slice(),ch=true;
+ while(ch&&q.length>3){ch=false;for(let i=0;i<q.length;i++){const a=q[(i-1+q.length)%q.length],b=q[i],c=q[(i+1)%q.length];
+  if((a[0]===b[0]&&a[1]===b[1])||(a[0]===b[0]&&b[0]===c[0])||(a[1]===b[1]&&b[1]===c[1])){q.splice(i,1);ch=true;break}}}
+ return q;
+}
+const valid=()=>S.closed&&simple(S.pts);
+const cline=()=>inset(S.pts,HE);
+const bRect=b=>{const t=b.rot%180;return{x:b.x,y:b.y,w:t?96:80,h:t?80:96}};
+const shrink=(r,d)=>({x:r.x+d,y:r.y+d,w:r.w-2*d,h:r.h-2*d});
+function rectIn(r,poly){
+ const e=.01,cs=[[r.x+e,r.y+e],[r.x+r.w-e,r.y+e],[r.x+r.w-e,r.y+r.h-e],[r.x+e,r.y+r.h-e]];
+ if(!cs.every(c=>pip(c,poly)))return false;
+ for(const[a,b]of edges(poly)){
+  if(a[1]===b[1]){const y=a[1];if(y>r.y+e&&y<r.y+r.h-e&&Math.max(a[0],b[0])>r.x+e&&Math.min(a[0],b[0])<r.x+r.w-e)return false}
+  else{const x=a[0];if(x>r.x+e&&x<r.x+r.w-e&&Math.max(a[1],b[1])>r.y+e&&Math.min(a[1],b[1])<r.y+r.h-e)return false}
+ }
+ return true;
+}
+const rOver=(a,b)=>a.x<b.x+b.w-.01&&b.x<a.x+a.w-.01&&a.y<b.y+b.h-.01&&b.y<a.y+a.h-.01;
+function segRect(w,r){
+ if(w.y1===w.y2)return w.y1>r.y&&w.y1<r.y+r.h&&Math.max(w.x1,w.x2)>r.x&&Math.min(w.x1,w.x2)<r.x+r.w;
+ return w.x1>r.x&&w.x1<r.x+r.w&&Math.max(w.y1,w.y2)>r.y&&Math.min(w.y1,w.y2)<r.y+r.h;
+}
+function bathOk(b,except){
+ const r=bRect(b);
+ if(!rectIn(r,cline()))return false;
+ if(S.baths.some(o=>o.id!==except&&rOver(r,bRect(o))))return false;
+ return !S.walls.some(w=>segRect(w,shrink(r,1)));
+}
+function wallOk(w){
+ const hz=w.y1===w.y2,L=hz?Math.abs(w.x2-w.x1):Math.abs(w.y2-w.y1);
+ if(L<M)return false;
+ const C=cline(),e=.01;
+ if(!pip([(w.x1+w.x2)/2,(w.y1+w.y2)/2],C))return false;
+ const wx0=Math.min(w.x1,w.x2),wx1=Math.max(w.x1,w.x2),wy0=Math.min(w.y1,w.y2),wy1=Math.max(w.y1,w.y2);
+ for(const[a,b]of edges(C)){
+  const eh=a[1]===b[1],ex0=Math.min(a[0],b[0]),ex1=Math.max(a[0],b[0]),ey0=Math.min(a[1],b[1]),ey1=Math.max(a[1],b[1]);
+  if(eh===hz){
+   if(hz&&Math.abs(a[1]-w.y1)<e&&Math.min(ex1,wx1)-Math.max(ex0,wx0)>e)return false;
+   if(!hz&&Math.abs(a[0]-w.x1)<e&&Math.min(ey1,wy1)-Math.max(ey0,wy0)>e)return false;
+  }else if(hz){if(a[0]>wx0+e&&a[0]<wx1-e&&w.y1>=ey0-e&&w.y1<=ey1+e)return false}
+  else{if(a[1]>wy0+e&&a[1]<wy1-e&&w.x1>=ex0-e&&w.x1<=ex1+e)return false}
+ }
+ return !S.baths.some(b=>segRect(w,shrink(bRect(b),1)));
+}
+function lines(o={}){
+ const xs=[],ys=[];
+ edges(cline()).forEach(([a,b])=>a[0]===b[0]?xs.push(a[0]):ys.push(a[1]));
+ S.walls.forEach(w=>{if(w.id!==o.wall)w.x1===w.x2?xs.push(w.x1):ys.push(w.y1)});
+ S.baths.forEach(b=>{if(b.id===o.bath)return;const r=bRect(b);xs.push(r.x,r.x+r.w);ys.push(r.y,r.y+r.h)});
+ return{xs,ys};
+}
+function snap1(v,list,tol=7){let best=null,bd=tol;for(const l of list){const d=Math.abs(l-v);if(d<bd){bd=d;best=l}}return best??r16(v)}
+function hostOf(h){
+ if(h.t==='e'){
+  const p=S.pts;if(h.i>=p.length)return null;
+  const a=p[h.i],b=p[(h.i+1)%p.length],u=[Math.sign(b[0]-a[0]),Math.sign(b[1]-a[1])],sg=area(p)>0?1:-1;
+  return{A:a,u,n:[-u[1]*sg,u[0]*sg],L:len(a,b),c0:0,c1:EXT,ext:1};
+ }
+ const w=S.walls.find(x=>x.id===h.id);if(!w)return null;
+ const u=[Math.sign(w.x2-w.x1),Math.sign(w.y2-w.y1)];
+ return{A:[w.x1,w.y1],u,n:[-u[1],u[0]],L:len([w.x1,w.y1],[w.x2,w.y2]),c0:-HI,c1:HI};
+}
+const proj=(g,pt)=>[(pt[0]-g.A[0])*g.u[0]+(pt[1]-g.A[1])*g.u[1],(pt[0]-g.A[0])*g.n[0]+(pt[1]-g.A[1])*g.n[1]];
+function placeOp(kind,pt,except){
+ const k=K[kind],tol=Math.max(14,30/V.s);let best=null;
+ const hosts=k.int?S.walls.map(w=>({t:'w',id:w.id})):S.pts.map((_,i)=>({t:'e',i}));
+ for(const h of hosts){const g=hostOf(h);if(!g)continue;const[t,c]=proj(g,pt);if(t<-12||t>g.L+12)continue;const d=Math.abs(c-(g.c0+g.c1)/2);if(d<tol&&(!best||d<best.d))best={h,g,t,d}}
+ if(!best)return null;
+ const g=best.g,mn=g.ext?M:4,mx=g.ext?Math.floor((g.L-M-k.w)/M)*M:g.L-4-k.w;
+ let o=Math.max(mn,Math.min(r16(best.t-k.w/2),mx));
+ const clash=S.ops.some(x=>x.id!==except&&x.h.t===best.h.t&&(x.h.t==='e'?x.h.i===best.h.i:x.h.id===best.h.id)&&o<x.o+K[x.k].w&&x.o<o+k.w);
+ return{h:best.h,o,ok:mx>=mn&&!clash};
+}
+function bathAt(c,rot,except){
+ const w=rot%180?96:80,h=rot%180?80:96,L=lines({bath:except}),x0=c[0]-w/2,y0=c[1]-h/2;
+ const pick=(v,s,list)=>{const a=snap1(v,list),b=snap1(v+s,list)-s;return Math.abs(a-v)<=Math.abs(b-v)?a:b};
+ const b={id:except,x:pick(x0,w,L.xs),y:pick(y0,h,L.ys),rot};
+ b.ok=bathOk(b,except);return b;
+}
+const snapPt=(pt,o)=>{const L=lines(o);return[snap1(pt[0],L.xs),snap1(pt[1],L.ys)]};
+const ortho=(a,q)=>Math.abs(q[0]-a[0])>=Math.abs(q[1]-a[1])?[q[0],a[1]]:[a[0],q[1]];
+const mkWall=(a,b)=>({id:uid(),x1:Math.min(a[0],b[0]),y1:Math.min(a[1],b[1]),x2:Math.max(a[0],b[0]),y2:Math.max(a[1],b[1])});
+
+/* ---------- model ---------- */
+const model=()=>JSON.stringify({pts:S.pts,closed:S.closed,ops:S.ops,baths:S.baths,walls:S.walls});
+function save(){hist.push(model());if(hist.length>200)hist.shift();fut=[];S.sample=false}
+function restore(j){Object.assign(S,JSON.parse(j));S.sel=null;draft=null;if(!valid())S.step='outline'}
+function undo(){if(!hist.length)return;fut.push(model());restore(hist.pop());changed()}
+function redo(){if(!fut.length)return;hist.push(model());restore(fut.pop());changed()}
+function changed(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}panelR();render()}
+function msg(t,err){const el=document.getElementById('toast');el.textContent=t;el.className='show'+(err?' err':'');clearTimeout(toastT);toastT=setTimeout(()=>el.className='',2200)}
+function ask(text,yes){const d=document.getElementById('dlg');document.getElementById('dlgMsg').textContent=text;d.hidden=false;document.getElementById('dlgYes').onclick=()=>{d.hidden=true;yes()};document.getElementById('dlgNo').onclick=()=>d.hidden=true;document.getElementById('dlgYes').focus()}
+function sample(){
+ return{step:'outline',sample:true,closed:true,sel:null,
+  pts:[[0,0],[576,0],[576,384],[320,384],[320,288],[0,288]],
+  ops:[{id:'o1',k:'win48',h:{t:'e',i:0},o:64},{id:'o2',k:'door36',h:{t:'e',i:0},o:256,flip:false,out:false},{id:'o3',k:'win48',h:{t:'e',i:0},o:448},
+   {id:'o4',k:'win36',h:{t:'e',i:1},o:160},{id:'o5',k:'slide72',h:{t:'e',i:2},o:96},{id:'o6',k:'win36',h:{t:'e',i:4},o:64},{id:'o7',k:'win24',h:{t:'e',i:4},o:256},
+   {id:'o8',k:'win36',h:{t:'e',i:5},o:144},{id:'o9',k:'idoor32',h:{t:'w',id:'w1'},o:128,flip:false,out:true}],
+  baths:[{id:'b1',x:3,y:189,rot:180}],
+  walls:[{id:'w1',x1:3,y1:144,x2:208,y2:144},{id:'w2',x1:208,y1:144,x2:208,y2:285}]};
+}
+function fixOps(old){
+ const keep=[];
+ for(const o of S.ops){
+  if(o.h.t==='e'){
+   const g=hostOf(o.h);if(!g)continue;
+   const A0=old[o.h.i];o.o-=(g.A[0]-A0[0])*g.u[0]+(g.A[1]-A0[1])*g.u[1];
+   const mx=Math.floor((g.L-M-K[o.k].w)/M)*M;if(mx<M)continue;
+   o.o=Math.max(M,Math.min(o.o,mx));
+   if(keep.some(x=>x.h.t==='e'&&x.h.i===o.h.i&&o.o<x.o+K[x.k].w&&x.o<o.o+K[o.k].w))continue;
+  }
+  keep.push(o);
+ }
+ S.ops=keep;
+}
+
+/* ---------- checks ---------- */
+function segsAll(){
+ const out=[],sg=(a,b,t,src)=>a[1]===b[1]?{h:1,c:a[1],a:Math.min(a[0],b[0]),b:Math.max(a[0],b[0]),t,src}:{h:0,c:a[0],a:Math.min(a[1],b[1]),b:Math.max(a[1],b[1]),t,src};
+ edges(cline()).forEach(([a,b])=>out.push(sg(a,b,EXT,'e')));
+ S.walls.forEach(w=>out.push(sg([w.x1,w.y1],[w.x2,w.y2],INT,'w')));
+ S.baths.forEach(b=>{const r=bRect(b),c=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]];c.forEach((p,i)=>out.push(sg(p,c[(i+1)%4],INT,'b'+b.id)))});
+ return out;
+}
+function narrow(){
+ if(!valid())return[];
+ const s=segsAll(),C=cline(),out=[];
+ for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){
+  const p=s[i],q=s[j];if(p.h!==q.h||(p.src===q.src&&p.src[0]==='b'))continue;
+  const lo=Math.max(p.a,q.a),hi=Math.min(p.b,q.b);if(hi-lo<12)continue;
+  const clear=Math.abs(p.c-q.c)-p.t/2-q.t/2;if(clear<=.5||clear>=36)continue;
+  const c1=Math.min(p.c,q.c),c2=Math.max(p.c,q.c),m=(lo+hi)/2,mc=(c1+c2)/2,mp=p.h?[m,mc]:[mc,m];
+  if(!pip(mp,C))continue;
+  if(s.some(r=>r!==p&&r!==q&&r.h===p.h&&r.c>c1&&r.c<c2&&r.a<hi&&r.b>lo))continue;
+  if(S.baths.some(b=>{const r=bRect(b);return mp[0]>r.x&&mp[0]<r.x+r.w&&mp[1]>r.y&&mp[1]<r.y+r.h}))continue;
+  const lowT=p.c<q.c?p.t:q.t,hiT=p.c<q.c?q.t:p.t;
+  out.push({h:p.h,m,a:c1+lowT/2,b:c2-hiT/2,clear});
+ }
+ return out;
+}
+function figures(){
+ const p=S.pts,xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);
+ const floor=valid()?Math.abs(area(inset(p,EXT))):0;
+ const glaze=S.ops.filter(o=>o.h.t==='e'&&K[o.k].h).reduce((s,o)=>s+K[o.k].w*K[o.k].h,0);
+ const perim=edges(p).reduce((s,[a,b])=>s+len(a,b),0);
+ return{W:Math.max(...xs)-Math.min(...xs),D:Math.max(...ys)-Math.min(...ys),gross:Math.abs(area(p)),floor,glaze,pct:floor?glaze/floor*100:0,perim,
+  win:S.ops.filter(o=>o.h.t==='e'&&K[o.k].cat==='win').length,doors:S.ops.filter(o=>K[o.k].cat!=='win').length};
+}
+function checks(){
+ const ok=valid(),f=ok?figures():null,out=[];
+ out.push({s:ok,t:'Footprint in 16″ modules',d:ok?`${fi(f.W)} × ${fi(f.D)} overall; every wall is a multiple of 16″`:'Close the outline to finish the footprint'});
+ const egress=S.ops.some(o=>o.h.t==='e'&&K[o.k].cat==='door'&&K[o.k].w>=36);
+ out.push({s:egress,t:'Egress door',d:'At least one 36″ exterior swing door, for the 32″ clear opening in IRC R311.2'});
+ out.push({s:ok&&f.pct>=8,t:'Natural light',d:ok?`Glass is ${(f.glaze/144).toFixed(0)} sq ft, ${f.pct.toFixed(1)}% of the ${sqft(f.floor)} sq ft floor; IRC R303.1 asks for 8%`:'Needs an outline first'});
+ const bathsOk=S.baths.length&&S.baths.every(b=>bathOk(b,b.id));
+ out.push({s:!!bathsOk,t:'Full bathroom',d:S.baths.length?(bathsOk?'Tub, toilet and sink with 15″ side and 21″ front clearance (IRC R307.1)':'A bathroom is outside the walls or crossed by a wall'):'Add a full bathroom in step 3'});
+ const nar=narrow();
+ out.push({s:!nar.length,w:1,t:'Hallways 36″ wide',d:nar.length?`${nar.length} passage${nar.length>1?'s are':' is'} under 36″ clear (IRC R311.6). Fine if it is a closet.`:'No passages narrower than 36″ (IRC R311.6)'});
+ const badW=S.walls.filter(w=>!wallOk(w)).length;
+ if(badW)out.push({s:false,t:'Walls inside the house',d:`${badW} wall${badW>1?'s':''} cross the outside wall or a bathroom; shown in red`});
+ return out;
+}
+const checksHtml=()=>`<h3>Code checks</h3><ul class="checks">${checks().map(c=>`<li class="${c.s?'':c.w?'warn':'no'}"><i>${c.s?'✓':'!'}</i><div>${c.t}<small>${c.d}</small></div></li>`).join('')}</ul><details><summary>About these checks</summary>They follow the 2021 International Residential Code in simplified form, for learning. Your local code may differ.</details>`;
+
+/* ---------- drawing ---------- */
+const T=(x,y,s,size,k,cls='',rot=0)=>`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="${(size*k).toFixed(2)}" stroke-width="${(3*k).toFixed(2)}" text-anchor="middle" dominant-baseline="central" class="${cls}"${rot?` transform="rotate(${rot} ${x.toFixed(2)} ${y.toFixed(2)})"`:''}>${s}</text>`;
+function opSvg(o,ghost,bad){
+ const g=hostOf(o.h);if(!g)return'';
+ const k=K[o.k],w=k.w,Pt=(t,c)=>[g.A[0]+g.u[0]*t+g.n[0]*c,g.A[1]+g.u[1]*t+g.n[1]*c],c0=g.c0,c1=g.c1,s=o.o,e=o.o+w,m=(c0+c1)/2;
+ let h='<g>';
+ if(ghost||S.sel?.id===o.id)h+=`<path class="${ghost?(bad?'gbad':'gok'):'sel'}" d="M${J(Pt(s-4,c0-6),Pt(e+4,c0-6),Pt(e+4,c1+6),Pt(s-4,c1+6))}Z"/>`;
+ h+=`<path class="cut" d="M${J(Pt(s,c0-.6),Pt(e,c0-.6),Pt(e,c1+.6),Pt(s,c1+.6))}Z"/><path class="sym" d="M${J(Pt(s,c0),Pt(s,c1))}M${J(Pt(e,c0),Pt(e,c1))}"/>`;
+ if(k.cat==='win')h+=`<path class="sym" d="M${J(Pt(s,c0),Pt(e,c0))}M${J(Pt(s,c1),Pt(e,c1))}M${J(Pt(s,m-.8),Pt(e,m-.8))}M${J(Pt(s,m+.8),Pt(e,m+.8))}"/>`;
+ else if(k.cat==='slide')h+=`<path class="sym thick" d="M${J(Pt(s,m-1.2),Pt(s+w/2+3,m-1.2))}M${J(Pt(e-w/2-3,m+1.2),Pt(e,m+1.2))}"/>`;
+ else{
+  const sn=o.out?-1:1,face=sn>0?c1:c0,H=Pt(o.flip?e:s,face),Q=Pt(o.flip?s:e,face),E=[H[0]+g.n[0]*sn*w,H[1]+g.n[1]*sn*w];
+  const cr=(Q[0]-H[0])*(E[1]-H[1])-(Q[1]-H[1])*(E[0]-H[0]);
+  h+=`<path class="sym leaf" d="M${J(H,E)}"/><path class="sym" d="M${J(Q)}A${w} ${w} 0 0 ${cr>0?1:0} ${J(E)}"/>`;
+ }
+ if(g.ext){const k2=1/V.s,L=Pt(s+w/2,-11*k2),vert=g.u[0]===0;h+=T(L[0],L[1],k.cat==='win'?k.size.replace(/ /g,''):k.cat==='slide'?'6′ slider':`${w}″ door`,11,k2,'mut',vert?-90:0)}
+ return h+'</g>';
+}
+function bathSvg(b,{bad,sel,ghost}={}){
+ const r=bRect(b),cx=r.x+r.w/2,cy=r.y+r.h/2,k=1/V.s,show=sel||ghost;
+ let h=`<g class="${bad?'bad':''} ${ghost?'gh':''}">`;
+ if(show)h+=`<rect class="${ghost?(bad?'gbad':'gok'):'sel'}" x="${r.x-6}" y="${r.y-6}" width="${r.w+12}" height="${r.h+12}"/>`;
+ h+=`<g transform="translate(${cx} ${cy}) rotate(${b.rot}) translate(-40 -48)">
+  ${show?'<rect class="clr" x="31.25" y="35.25" width="21" height="30"/><rect class="clr" x="35.75" y="38" width="21" height="36"/>':''}
+  <path class="band" fill-rule="evenodd" d="M-2.25 -2.25H82.25V98.25H-2.25Z M2.25 2.25V93.75H77.75V2.25Z"/>
+  <rect class="cut" x="30" y="93.1" width="30" height="5.8"/>
+  <path class="sym" d="M30 93.75V98.25M60 93.75V98.25"/>
+  <path class="sym leaf" d="M30 93.75V63.75"/><path class="sym" d="M60 93.75A30 30 0 0 0 30 63.75"/>
+  <rect class="fx" x="2.25" y="2.25" width="60" height="30" rx="2"/><rect class="fx" x="5.25" y="5.25" width="54" height="24" rx="10"/><circle class="fx" cx="12" cy="17.25" r="1.6"/>
+  <rect class="fx" x="2.25" y="40.25" width="8" height="20" rx="1.5"/><ellipse class="fx" cx="20.25" cy="50.25" rx="11" ry="7.5"/><ellipse class="fx" cx="21" cy="50.25" rx="6.5" ry="4.6"/>
+  <rect class="fx" x="56.75" y="38" width="21" height="36"/><ellipse class="fx" cx="66" cy="56" rx="6.5" ry="9"/><circle class="fx" cx="74.5" cy="56" r="1.1"/>
+ </g>`;
+ if(r.w*V.s>110){const a=b.rot*Math.PI/180,dx=4.5,dy=-1,lx=cx+dx*Math.cos(a)-dy*Math.sin(a),ly=cy+dx*Math.sin(a)+dy*Math.cos(a);h+=T(lx,ly-6*k,'Bath',13,k)+T(lx,ly+7*k,`${fi(r.w)} × ${fi(r.h)}`,10.5,k,'mut')}
+ return h+'</g>';
+}
+function wallSvg(w,{bad,sel,ghost}={}){
+ const hz=w.y1===w.y2,x=Math.min(w.x1,w.x2)-HI,y=Math.min(w.y1,w.y2)-HI,ww=hz?Math.abs(w.x2-w.x1)+INT:INT,hh=hz?INT:Math.abs(w.y2-w.y1)+INT,k=1/V.s;
+ let h='';
+ if(sel||ghost)h+=`<rect class="${ghost?(bad?'gbad':'gok'):'sel'}" x="${x-5}" y="${y-5}" width="${ww+10}" height="${hh+10}"/>`;
+ h+=`<rect class="band${bad?' bad':''}" x="${x}" y="${y}" width="${ww}" height="${hh}"/>`;
+ if(sel||ghost){const L=hz?Math.abs(w.x2-w.x1):Math.abs(w.y2-w.y1),cx=(w.x1+w.x2)/2,cy=(w.y1+w.y2)/2;h+=T(cx+(hz?0:-16*k),cy+(hz?-16*k:0),fi(L),13,k,'',hz?0:-90)}
+ return h;
+}
+function dims(k){
+ const p=S.pts,sg=area(p)>0?1:-1;let h='';
+ edges(p).forEach(([a,b])=>{
+  const u=[Math.sign(b[0]-a[0]),Math.sign(b[1]-a[1])],o=[u[1]*sg,-u[0]*sg],d1=30*k,d2=42*k,off=(q,d)=>[q[0]+o[0]*d,q[1]+o[1]*d];
+  const A=off(a,d1),B=off(b,d1),t=[(u[0]+o[0])*3.5*k,(u[1]+o[1])*3.5*k],tk=q=>`M${J([q[0]-t[0],q[1]-t[1]],[q[0]+t[0],q[1]+t[1]])}`;
+  h+=`<path class="dim" d="M${J(off(a,8*k),off(a,d1+5*k))}M${J(off(b,8*k),off(b,d1+5*k))}M${J(A,B)}${tk(A)}${tk(B)}"/>`;
+  const c=off([(a[0]+b[0])/2,(a[1]+b[1])/2],d2);h+=T(c[0],c[1],fi(len(a,b)),13,k,'',u[0]===0?-90:0);
+ });
+ return h;
+}
+function prevPt(pt){let q=[r16(pt[0]),r16(pt[1])];const l=S.pts.at(-1);if(l)q=ortho(l,q);return q}
+function draw(){
+ const W=svg.clientWidth||800,H=svg.clientHeight||600,k=1/V.s,vw=W*k,vh=H*k;
+ svg.setAttribute('viewBox',`${V.x} ${V.y} ${vw} ${vh}`);
+ const R=`x="${V.x}" y="${V.y}" width="${vw}" height="${vh}"`;
+ let h=`<defs><pattern id="g1" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="var(--g1)" stroke-width="${k}"/></pattern><pattern id="g2" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="var(--g2)" stroke-width="${1.3*k}"/></pattern></defs>`;
+ if(S.closed)h+=`<polygon class="floor" points="${P(S.pts)}"/>`;
+ if(V.s*M>6)h+=`<rect ${R} fill="url(#g1)"/>`;
+ h+=`<rect ${R} fill="url(#g2)"/>`;
+ if(S.closed){
+  const ok=valid();
+  h+=S.walls.map(w=>wallSvg(w,{bad:ok&&!wallOk(w),sel:S.sel?.id===w.id})).join('');
+  h+=S.ops.filter(o=>o.h.t==='w').map(o=>opSvg(o)).join('');
+  h+=S.baths.map(b=>bathSvg(b,{bad:ok&&!bathOk(b,b.id),sel:S.sel?.id===b.id})).join('');
+  if(drag?.type==='edge'&&drag.hov!=null){}
+  h+=`<path class="band" fill-rule="evenodd" d="M${P(S.pts)}Z M${P(inset(S.pts,EXT))}Z"/>`;
+  if(S.step==='outline'&&!drag&&cur){const i=hitEdge(cur);if(i>=0){const[a,b]=edges(S.pts)[i];const hz=a[1]===b[1];h+=`<rect class="hov" x="${Math.min(a[0],b[0])-(hz?0:4)}" y="${Math.min(a[1],b[1])-(hz?4:0)}" width="${hz?len(a,b):8}" height="${hz?8:len(a,b)}"/>`}}
+  if(drag?.type==='edge'){const[a,b]=edges(S.pts)[drag.i];const hz=a[1]===b[1];h+=`<rect class="sel" x="${Math.min(a[0],b[0])-(hz?0:6)}" y="${Math.min(a[1],b[1])-(hz?6:0)}" width="${hz?len(a,b):12}" height="${hz?12:len(a,b)}"/>`}
+  h+=S.ops.filter(o=>o.h.t==='e').map(o=>opSvg(o)).join('');
+  h+=dims(k);
+  if(S.step!=='outline')for(const n of narrow()){
+   const A=n.h?[n.m,n.a]:[n.a,n.m],B=n.h?[n.m,n.b]:[n.b,n.m],c=[(A[0]+B[0])/2,(A[1]+B[1])/2];
+   h+=`<path class="nar" d="M${J(A,B)}"/>`+T(c[0]+(n.h?14*k:0),c[1]+(n.h?0:-12*k),fi(n.clear),12,k,'badt');
+  }
+  if(cur&&tool&&K[tool]){const r=placeOp(tool,cur);if(r)h+=opSvg({id:'ghost',k:tool,h:r.h,o:r.o,flip:false,out:!!K[tool].int},true,!r.ok)}
+  if(cur&&tool==='bath'){const b=bathAt(cur,gRot,null);h+=bathSvg(b,{ghost:1,bad:!b.ok})}
+  if(drag?.type==='bath'&&drag.cand&&!drag.cand.ok)h+=bathSvg(drag.cand,{ghost:1,bad:1});
+  if(cur&&tool==='wall'){
+   if(draft){const e=ortho(draft,snapPt(cur));const w=mkWall(draft,e);h+=wallSvg(w,{ghost:1,bad:!wallOk(w)})}
+   else{const q=snapPt(cur);h+=`<circle class="dot" cx="${q[0]}" cy="${q[1]}" r="${5*k}"/>`}
+  }
+ }else{
+  const p=S.pts;
+  if(p.length>1)h+=`<polyline class="draft" stroke-width="${EXT}" points="${P(p)}"/>`;
+  for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1],hz=a[1]===b[1];h+=T((a[0]+b[0])/2+(hz?0:-18*k),(a[1]+b[1])/2+(hz?-16*k:0),fi(len(a,b)),13,k,'',hz?0:-90)}
+  if(p.length)h+=`<circle class="start" cx="${p[0][0]}" cy="${p[0][1]}" r="${9*k}"/>`;
+  if(cur&&S.step==='outline'){
+   const q=prevPt(cur),l=p.at(-1);
+   if(l&&len(l,q)){const hz=l[1]===q[1];h+=`<path class="pre" d="M${J(l,q)}"/>`+T((l[0]+q[0])/2+(hz?0:-18*k),(l[1]+q[1])/2+(hz?-16*k:0),fi(len(l,q)),13,k,'',hz?0:-90)}
+   h+=`<circle class="dot" cx="${q[0]}" cy="${q[1]}" r="${5*k}"/>`;
+  }
+ }
+ svg.innerHTML=h;
+ svg.className.baseVal=drag?.type==='pan'?'panning':(S.step==='outline'&&!S.closed)||tool?'cross':'pan';
+ document.getElementById('hint').textContent=hint();
+ document.getElementById('bUndo').disabled=!hist.length;document.getElementById('bRedo').disabled=!fut.length;
+ status();
+}
+function render(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})}
+function hint(){
+ const st=S.step;
+ if(st==='outline'){if(!S.closed)return S.pts.length?(S.pts.length>=3?'Click to add corners. Click the ringed first corner to close.':'Click to add the next corner. Walls stay square to the grid.'):'Click a grid point to place the first corner';return'Drag any outside wall to move it in 16″ steps'}
+ if(st==='openings')return tool?'Click an outside wall to place it. Esc cancels.':'Drag a window or door onto an outside wall. Click one to edit it.';
+ if(st==='rooms'){if(tool==='bath')return'Click to drop the bathroom. R rotates it.';if(tool==='wall')return draft?'Click to end the wall. Esc stops.':'Click to start a wall. It snaps to the grid and to other walls.';if(tool)return'Click an interior wall to place the door';return'Add a bathroom, walls and doors from the panel'}
+ return'Scroll or pinch to zoom, drag to pan';
+}
+function status(){
+ const el=document.getElementById('status');if(!cur){el.textContent='Grid 16″ · bold lines every 4′';return}
+ const p=S.pts,ox=p.length?Math.min(...p.map(q=>q[0])):0,oy=p.length?Math.min(...p.map(q=>q[1])):0;
+ const q=[r16(cur[0]),r16(cur[1])];
+ el.textContent=`${q[0]-ox<0?'−':''}${fi(q[0]-ox)} , ${q[1]-oy<0?'−':''}${fi(q[1]-oy)} · grid 16″`;
+}
+
+/* ---------- panel ---------- */
+const ICON={
+ win:'<svg viewBox="0 0 40 40"><path d="M4 16h32v8H4z" fill="var(--soft)"/><path d="M4 19h32M4 21h32"/></svg>',
+ door:'<svg viewBox="0 0 40 40"><path d="M4 32h7M29 32h7" stroke-width="5"/><path d="M11 32V12"/><path d="M29 32A18 18 0 0 0 11 14" stroke-dasharray="3 2"/></svg>',
+ slide:'<svg viewBox="0 0 40 40"><path d="M4 20h32" stroke-width="8" stroke="var(--soft)"/><path d="M4 18h18M18 22h18" stroke-width="2.5"/></svg>',
+ bath:'<svg viewBox="0 0 40 40"><rect x="5" y="3" width="30" height="34"/><rect x="7" y="5" width="22" height="11" rx="4"/><ellipse cx="13" cy="25" rx="4" ry="3"/><rect x="27" y="20" width="6" height="12"/></svg>',
+ wall:'<svg viewBox="0 0 40 40"><path d="M6 10v20h28" stroke-width="5"/></svg>'
+};
+function palBtn(kind,title,sub,icon,cls=''){return`<button data-kind="${kind}" class="${tool===kind?'on ':''}${cls}" aria-pressed="${tool===kind}">${ICON[icon]}<span><b>${title}</b><small>${sub}</small></span></button>`}
+function selHtml(){
+ const s=S.sel;if(!s)return'';
+ if(s.t==='o'){const o=S.ops.find(x=>x.id===s.id);if(!o)return'';const k=K[o.k],door=k.cat==='door';
+  return`<div class="selbox"><b>${k.name}, ${k.size}</b><div class="row">${door?`<button class="btn" data-act="flip">Flip hinge</button><button class="btn" data-act="swing">Swing ${o.out?(o.h.t==='e'?'inward':'other way'):(o.h.t==='e'?'outward':'other way')}</button>`:''}<button class="btn danger" data-act="del">Delete</button></div></div>`}
+ if(s.t==='b')return`<div class="selbox"><b>Full bathroom, 6′-8″ × 8′-0″</b><div class="row"><button class="btn" data-act="rot">Rotate (R)</button><button class="btn danger" data-act="del">Delete</button></div></div>`;
+ if(s.t==='w'){const w=S.walls.find(x=>x.id===s.id);if(!w)return'';return`<div class="selbox"><b>Interior wall, ${fi(len([w.x1,w.y1],[w.x2,w.y2]))}</b><p>2×4 studs at 16″ on center, ${INT}″ finished.</p><div class="row"><button class="btn danger" data-act="del">Delete</button></div></div>`}
+ return'';
+}
+const sizes=(()=>{let o='';for(let v=144;v<=960;v+=16)o+=`<option value="${v}">${fi(v)}</option>`;return o})();
+function panelR(){
+ const ok=valid(),idx=STEPS.findIndex(s=>s[0]===S.step);
+ nav.innerHTML=STEPS.map(([id,name],i)=>`<button data-step="${id}" class="${id===S.step?'on':''} ${i<idx?'done':''}" ${i>0&&!ok?'disabled':''}><i>${i<idx?'✓':i+1}</i>${name}</button>`).join('');
+ let h='';const f=ok?figures():null;
+ const navb=(back,next,label)=>`<div class="navbtns">${back?`<button class="btn" data-act="go" data-to="${back}">Back</button>`:''}${next?`<button class="btn pri" data-act="go" data-to="${next}" ${ok?'':'disabled'}>${label}</button>`:''}</div>`;
+ if(S.step==='outline'){
+  h+=`<h2>Draw the outline</h2>${S.sample?'<div class="note">This is a sample plan. Drag its walls, or draw your own from scratch.</div>':''}
+  <p>Click grid points to trace the outside of the house. Walls run square to the grid and every length is a multiple of 16″, so studs, joists and 4×8 sheets land on whole bays.</p>`;
+  if(!S.closed)h+=`<div class="note">${S.pts.length} corner${S.pts.length===1?'':'s'} placed. Close the shape by clicking the first corner.</div><div class="row"><button class="btn" data-act="undo" ${S.pts.length?'':'disabled'}>Remove last corner</button></div>`;
+  else if(ok)h+=`<div class="stats"><div><b>${fi(f.W)} × ${fi(f.D)}</b><span>Overall size</span></div><div><b>${sqft(f.gross)} sq ft</b><span>Footprint</span></div><div><b>${fi(f.perim)}</b><span>Perimeter</span></div><div><b>${S.pts.length}</b><span>Outside walls</span></div></div>`;
+  h+=`<h3>Start from a rectangle</h3><div class="row"><label>Width<select id="rw">${sizes}</select></label><label>Depth<select id="rd">${sizes}</select></label></div><div class="row" style="margin-top:8px"><button class="btn" data-act="rect">Make rectangle</button><button class="btn" data-act="fresh">Draw from scratch</button></div>
+  <details><summary>Why 16 inches?</summary>Wall studs, floor joists and rafters are usually spaced 16″ on center. Plywood and drywall come in 4′ × 8′ sheets, and 48″ is exactly three 16″ bays, so a house sized in 16″ steps frames with less cutting and waste. The bold grid lines mark every 4′.</details>`;
+  h+=navb(null,'openings','Next: windows & doors');
+ }else if(S.step==='openings'){
+  h+=`<h2>Windows & doors</h2><p>Drag onto an outside wall, or pick one and click a wall. Openings start on a 16″ stud line and keep 16″ from corners for framing.</p>
+  <div class="pal">${palBtn('door36','Entry door','36″ wide','door')}${palBtn('door32','Side door','32″ wide','door')}${palBtn('slide72','Patio slider','6′ glass','slide','wide')}${palBtn('win24','Window','2′ × 3′','win')}${palBtn('win36','Window','3′ × 4′','win')}${palBtn('win48','Window','4′ × 4′','win')}${palBtn('win72','Picture window','6′ × 4′','win')}</div>`;
+  h+=selHtml()+navb('outline','rooms','Next: bath & walls');
+ }else if(S.step==='rooms'){
+  h+=`<h2>Bath & walls</h2><p>Drop in a full bathroom, then draw interior walls to make rooms. Everything snaps to the 16″ grid and lines up with existing walls.</p>
+  <div class="pal">${palBtn('bath','Full bathroom','6′-8″ × 8′, tub','bath','wide')}${palBtn('wall','Interior wall','2×4, click start and end','wall','wide')}${palBtn('idoor30','Door','30″','door')}${palBtn('idoor32','Door','32″','door')}${palBtn('idoor36','Door','36″, wheelchair','door','wide')}</div>`;
+  h+=selHtml()+navb('openings','review','Next: review');
+ }else{
+  h+=`<h2>Review</h2><p>Your plan at a glance, with rough framing quantities for the outside walls at 8′ high.</p>`;
+  if(ok){const studs=edges(S.pts).reduce((s,[a,b])=>s+len(a,b)/M+1,0)+S.ops.filter(o=>o.h.t==='e').length*4;
+   h+=`<div class="stats"><div><b>${sqft(f.floor)} sq ft</b><span>Floor inside walls</span></div><div><b>${f.pct.toFixed(1)}%</b><span>Glass to floor area</span></div><div><b>${f.win} / ${f.doors}</b><span>Windows / doors</span></div><div><b>${S.baths.length}</b><span>Bathrooms</span></div><div><b>about ${Math.round(studs)}</b><span>Outside wall studs</span></div><div><b>about ${Math.ceil(f.perim/48)}</b><span>4×8 sheathing sheets</span></div></div>`}
+  h+=checksHtml()+`<h3>Save or share</h3><p>Your plan saves in this browser. Copy it to keep a backup or send it to someone.</p><div class="row"><button class="btn" data-act="copy">Copy plan</button></div><label style="margin-top:12px">Paste a copied plan<textarea id="load" spellcheck="false"></textarea></label><div class="row" style="margin-top:8px"><button class="btn" data-act="load">Load plan</button></div>`;
+  h+=navb('rooms',null);
+ }
+ if(S.step!=='review')h+=checksHtml();
+ panel.innerHTML=h;
+ const rw=document.getElementById('rw'),rd=document.getElementById('rd');
+ if(rw){rw.value=S.rw||480;rd.value=S.rd||336;rw.onchange=()=>S.rw=+rw.value;rd.onchange=()=>S.rd=+rd.value}
+}
+function go(step){if(step!=='outline'&&!valid())return;S.step=step;tool=null;draft=null;S.sel=null;changed();panel.scrollTop=0}
+function del(){
+ const s=S.sel;if(!s)return;save();
+ if(s.t==='o')S.ops=S.ops.filter(o=>o.id!==s.id);
+ if(s.t==='b')S.baths=S.baths.filter(b=>b.id!==s.id);
+ if(s.t==='w'){S.walls=S.walls.filter(w=>w.id!==s.id);S.ops=S.ops.filter(o=>o.h.id!==s.id)}
+ S.sel=null;changed();
+}
+function rotateBath(b){
+ const r=bRect(b),c=[r.x+r.w/2,r.y+r.h/2],rot=(b.rot+90)%360,n=bathAt(c,rot,b.id);
+ if(!n.ok){msg('No room to rotate it here',1);return}
+ save();b.x=n.x;b.y=n.y;b.rot=rot;changed();
+}
+function clearAll(pts,closed){save();Object.assign(S,{pts,closed,ops:[],baths:[],walls:[],sel:null,step:'outline'});tool=null;draft=null;changed();panel.scrollTop=0;if(closed)fit()}
+panel.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+ const has=S.pts.length>0;
+ if(a==='go')go(b.dataset.to);
+ if(a==='undo')undo();
+ if(a==='rect'){const w=+document.getElementById('rw').value,d=+document.getElementById('rd').value,run=()=>clearAll([[0,0],[w,0],[w,d],[0,d]],true);has&&!S.sample?ask('Replace the current plan with a new rectangle? You can undo this.',run):run()}
+ if(a==='fresh'){const run=()=>{clearAll([],false);msg('Click a grid point to start')};has&&!S.sample?ask('Clear the plan and draw a new outline? You can undo this.',run):run()}
+ if(a==='del')del();
+ if(a==='rot'){const x=S.baths.find(x=>x.id===S.sel?.id);if(x)rotateBath(x)}
+ if(a==='flip'||a==='swing'){const o=S.ops.find(x=>x.id===S.sel?.id);if(o){save();a==='flip'?o.flip=!o.flip:o.out=!o.out;changed()}}
+ if(a==='copy'){navigator.clipboard.writeText(model()).then(()=>msg('Plan copied')).catch(()=>{const t=document.getElementById('load');t.value=model();t.select();msg('Copy the selected text',1)})}
+ if(a==='load'){try{const d=JSON.parse(document.getElementById('load').value);
+  if(!Array.isArray(d.pts)||!d.pts.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))throw 0;
+  const num=v=>Number(v)||0;
+  const pl={pts:d.pts.map(p=>[num(p[0]),num(p[1])]),closed:!!d.closed,
+   ops:(d.ops||[]).filter(o=>K[o.k]&&o.h).map(o=>({id:String(o.id),k:o.k,h:o.h.t==='e'?{t:'e',i:num(o.h.i)}:{t:'w',id:String(o.h.id)},o:num(o.o),flip:!!o.flip,out:!!o.out})),
+   baths:(d.baths||[]).map(b=>({id:String(b.id),x:num(b.x),y:num(b.y),rot:[0,90,180,270].includes(b.rot)?b.rot:0})),
+   walls:(d.walls||[]).map(w=>({id:String(w.id),x1:num(w.x1),y1:num(w.y1),x2:num(w.x2),y2:num(w.y2)}))};
+  save();Object.assign(S,pl);S.sel=null;if(!valid())S.step='outline';changed();fit();msg('Plan loaded')}catch(err){msg('That text is not a plan from this page',1)}}
+});
+nav.addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b&&!b.disabled)go(b.dataset.step)});
+
+/* palette: click to arm, or drag onto the plan */
+panel.addEventListener('pointerdown',e=>{
+ const b=e.target.closest('[data-kind]');if(!b)return;e.preventDefault();
+ const kind=b.dataset.kind,was=tool===kind;tool=kind;draft=null;S.sel=null;pd={x:e.clientX,y:e.clientY,moved:false,was};panelR();render();
+});
+document.addEventListener('pointermove',e=>{
+ if(!pd)return;if(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>6)pd.moved=true;
+ const r=svg.getBoundingClientRect(),inside=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+ cur=inside?toW(e.clientX,e.clientY):null;render();
+});
+document.addEventListener('pointerup',e=>{
+ if(!pd)return;const p=pd;pd=null;
+ if(p.moved){if(cur&&tool!=='wall')placeTool(cur);else if(tool!=='wall')tool=null}
+ else if(p.was)tool=null;
+ panelR();render();
+});
+
+/* ---------- canvas interaction ---------- */
+const toW=(cx,cy)=>{const r=svg.getBoundingClientRect();return[V.x+(cx-r.left)/V.s,V.y+(cy-r.top)/V.s]};
+function zoomAt(cx,cy,f){moved=true;const r=svg.getBoundingClientRect(),sx=cx-r.left,sy=cy-r.top,w=[V.x+sx/V.s,V.y+sy/V.s];V.s=Math.max(.12,Math.min(8,V.s*f));V.x=w[0]-sx/V.s;V.y=w[1]-sy/V.s;render()}
+function fit(){
+ const W=svg.clientWidth||800,H=svg.clientHeight||600,p=S.pts.length>1?S.pts:[[0,0],[480,336]];
+ const x0=Math.min(...p.map(q=>q[0])),x1=Math.max(...p.map(q=>q[0])),y0=Math.min(...p.map(q=>q[1])),y1=Math.max(...p.map(q=>q[1]));
+ const pad=Math.min(110,Math.max(70,W*.08)),top=58;
+ V.s=Math.max(.12,Math.min(4,Math.min((W-pad*2)/(x1-x0||1),(H-pad-top-40)/(y1-y0||1))));
+ V.x=(x0+x1)/2-W/2/V.s;V.y=(y0+y1)/2-(H+top-40)/2/V.s;render();
+}
+function hitEdge(pt){
+ if(!S.closed)return-1;let best=-1,bd=1e9;const tol=Math.max(10,14/V.s);
+ S.pts.forEach((_,i)=>{const g=hostOf({t:'e',i}),[t,c]=proj(g,pt);if(t<0||t>g.L)return;if(c<-tol||c>EXT+tol)return;const d=Math.abs(c-HE);if(d<bd){bd=d;best=i}});
+ return best;
+}
+function hitOp(o,pt){
+ const g=hostOf(o.h);if(!g)return false;const w=K[o.k].w,[t,c]=proj(g,pt),pad=Math.max(6,8/V.s);
+ if(t>=o.o-4&&t<=o.o+w+4&&c>=g.c0-pad&&c<=g.c1+pad)return true;
+ if(K[o.k].cat==='door'){const sn=o.out?-1:1,face=sn>0?g.c1:g.c0,ht=o.flip?o.o+w:o.o;const dc=(c-face)*sn;return dc>0&&t>=o.o&&t<=o.o+w&&Math.hypot(t-ht,dc)<=w}
+ return false;
+}
+function hitAny(pt){
+ const st=S.step;
+ if(st==='openings'){const o=S.ops.find(o=>o.h.t==='e'&&hitOp(o,pt));return o?{t:'o',id:o.id}:null}
+ if(st==='rooms'){
+  const o=S.ops.find(o=>o.h.t==='w'&&hitOp(o,pt));if(o)return{t:'o',id:o.id};
+  const tol=HI+Math.max(3,6/V.s);
+  const w=S.walls.find(w=>{const hz=w.y1===w.y2;return hz?Math.abs(pt[1]-w.y1)<=tol&&pt[0]>=w.x1-HI&&pt[0]<=w.x2+HI:Math.abs(pt[0]-w.x1)<=tol&&pt[1]>=w.y1-HI&&pt[1]<=w.y2+HI});
+  if(w)return{t:'w',id:w.id};
+  const b=S.baths.find(b=>{const r=bRect(b);return pt[0]>=r.x&&pt[0]<=r.x+r.w&&pt[1]>=r.y&&pt[1]<=r.y+r.h});
+  if(b)return{t:'b',id:b.id};
+ }
+ return null;
+}
+function addPoint(q){
+ const p=S.pts,l=p.at(-1);
+ if(!l){save();p.push(q);changed();return}
+ if(q[0]===l[0]&&q[1]===l[1])return;
+ if(p.length>=3&&q[0]===p[0][0]&&q[1]===p[0][1]){
+  const c=clean(p.slice());
+  if(c.length>=4&&simple(c)){save();S.pts=c;S.closed=true;changed();msg('Outline closed. Drag walls to adjust, then press Next.')}
+  else msg('That outline crosses itself',1);
+  return;
+ }
+ const pr=p.at(-2);
+ if(pr){const d1=[Math.sign(l[0]-pr[0]),Math.sign(l[1]-pr[1])],d2=[Math.sign(q[0]-l[0]),Math.sign(q[1]-l[1])];
+  if(d1[0]===-d2[0]&&d1[1]===-d2[1]){msg('A wall can’t fold back on itself',1);return}
+  for(let i=0;i<p.length-2;i++)if(segHit(p[i],p[i+1],l,q)){msg('Walls can’t cross each other',1);return}
+  save();if(d1[0]===d2[0]&&d1[1]===d2[1])p[p.length-1]=q;else p.push(q);
+ }else{save();p.push(q)}
+ changed();
+}
+function placeTool(pt){
+ if(K[tool]){const r=placeOp(tool,pt);
+  if(r&&r.ok){save();const o={id:uid(),k:tool,h:r.h,o:r.o,flip:false,out:!!K[tool].int};S.ops.push(o);S.sel={t:'o',id:o.id};tool=null;changed()}
+  else msg(K[tool].int?(S.walls.length?'Drop it on an interior wall with room for it':'Draw an interior wall first'):'Drop it on an outside wall, 16″ clear of corners and other openings',1);
+  return;
+ }
+ if(tool==='bath'){const b=bathAt(pt,gRot,null);
+  if(b.ok){save();const n={id:uid(),x:b.x,y:b.y,rot:gRot};S.baths.push(n);S.sel={t:'b',id:n.id};tool=null;changed()}
+  else msg('The bathroom has to fit inside the outside walls',1);return}
+ if(tool==='wall'){const q=snapPt(pt);
+  if(!draft){draft=q;render();return}
+  const w=mkWall(draft,ortho(draft,q));
+  if(len([w.x1,w.y1],[w.x2,w.y2])<M){draft=null;render();return}
+  if(wallOk(w)){save();S.walls.push(w);draft=null;changed()}
+  else msg('Walls must stay inside and can’t cross a bathroom',1);
+ }
+}
+svg.addEventListener('contextmenu',e=>e.preventDefault());
+svg.addEventListener('pointerdown',e=>{
+ svg.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pointers.size===2){const[a,b]=[...pointers.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:V.s,c:[(a[0]+b[0])/2,(a[1]+b[1])/2],v:{...V}};drag=null;return}
+ const pt=toW(e.clientX,e.clientY);cur=pt;
+ const pan={type:'pan',c:[e.clientX,e.clientY],v:{...V},moved:false};
+ if(e.button===1||e.button===2||space){drag=pan;render();return}
+ if(S.step==='outline'){
+  if(!S.closed){addPoint(prevPt(pt));return}
+  const i=hitEdge(pt);if(i>=0){drag={type:'edge',i,p0:pt,orig:S.pts.map(q=>q.slice()),snap:model(),dv:0};render();return}
+  drag=pan;return;
+ }
+ if(tool){placeTool(pt);return}
+ const hit=hitAny(pt);
+ if(hit){S.sel=hit;
+  if(hit.t==='o')drag={type:'op',id:hit.id,snap:model()};
+  if(hit.t==='b'){const b=S.baths.find(x=>x.id===hit.id),r=bRect(b);drag={type:'bath',id:b.id,off:[pt[0]-r.x-r.w/2,pt[1]-r.y-r.h/2],snap:model()}}
+  panelR();render();return}
+ if(S.sel){S.sel=null;panelR()}
+ drag=pan;render();
+});
+svg.addEventListener('pointermove',e=>{
+ if(pointers.has(e.pointerId))pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pinch&&pointers.size===2){const[a,b]=[...pointers.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),c=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  const r=svg.getBoundingClientRect(),w=[pinch.v.x+(pinch.c[0]-r.left)/pinch.s,pinch.v.y+(pinch.c[1]-r.top)/pinch.s];
+  V.s=Math.max(.12,Math.min(8,pinch.s*d/pinch.d));V.x=w[0]-(c[0]-r.left)/V.s;V.y=w[1]-(c[1]-r.top)/V.s;render();return}
+ if(pd)return;
+ const pt=toW(e.clientX,e.clientY);cur=pt;
+ if(drag?.type==='pan'){moved=true;V.x=drag.v.x-(e.clientX-drag.c[0])/V.s;V.y=drag.v.y-(e.clientY-drag.c[1])/V.s}
+ else if(drag?.type==='edge'){
+  const p=drag.orig,i=drag.i,j=(i+1)%p.length,hz=p[i][1]===p[j][1],dv=r16(hz?pt[1]-drag.p0[1]:pt[0]-drag.p0[0]);
+  if(dv!==drag.dv){const np=p.map(q=>q.slice());np[i][hz?1:0]+=dv;np[j][hz?1:0]+=dv;
+   if(simple(np)&&Math.sign(area(np))===Math.sign(area(p))){S.pts=np;drag.dv=dv}}
+ }
+ else if(drag?.type==='op'){const o=S.ops.find(x=>x.id===drag.id);const r=placeOp(o.k,pt,o.id);if(r&&r.ok&&(o.h.t===r.h.t)){o.h=r.h;o.o=r.o}}
+ else if(drag?.type==='bath'){const b=S.baths.find(x=>x.id===drag.id);const n=bathAt([pt[0]-drag.off[0],pt[1]-drag.off[1]],b.rot,b.id);drag.cand=n;if(n.ok){b.x=n.x;b.y=n.y}}
+ render();
+});
+function endPtr(e){
+ pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;
+ if(!drag)return;const d=drag;drag=null;
+ if(d.type==='edge'&&d.dv){hist.push(d.snap);fut=[];S.sample=false;fixOps(d.orig);changed();return}
+ if((d.type==='op'||d.type==='bath')&&model()!==d.snap){hist.push(d.snap);fut=[];S.sample=false;changed();return}
+ render();
+}
+svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
+svg.addEventListener('pointerleave',()=>{if(!drag&&!pd){cur=null;render()}});
+svg.addEventListener('wheel',e=>{e.preventDefault();
+ const mouse=e.deltaMode===1||(e.deltaX===0&&Number.isInteger(e.deltaY)&&Math.abs(e.deltaY)>=50);
+ if(e.ctrlKey||e.metaKey||mouse)zoomAt(e.clientX,e.clientY,Math.exp(-Math.max(-50,Math.min(50,e.deltaY*(e.deltaMode===1?16:1)))*(mouse?.004:.01)));
+ else{moved=true;V.x+=e.deltaX/V.s;V.y+=e.deltaY/V.s;render()}
+},{passive:false});
+addEventListener('keydown',e=>{
+ if(e.target.closest&&e.target.closest('input,textarea,select'))return;
+ const mod=e.metaKey||e.ctrlKey,key=e.key.toLowerCase();
+ if(e.key===' '){space=true;e.preventDefault();return}
+ if(mod&&key==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+ if(mod&&key==='y'){e.preventDefault();redo();return}
+ if(e.key==='Escape'){if(!document.getElementById('dlg').hidden){document.getElementById('dlg').hidden=true;return}tool=null;draft=null;S.sel=null;panelR();render()}
+ if(e.key==='Delete'||e.key==='Backspace'){if(S.sel){e.preventDefault();del()}else if(S.step==='outline'&&!S.closed&&S.pts.length){e.preventDefault();undo()}}
+ if(key==='r'&&!mod){if(tool==='bath'){gRot=(gRot+90)%360;render()}else if(S.sel?.t==='b'){const b=S.baths.find(x=>x.id===S.sel.id);if(b)rotateBath(b)}}
+ if((key==='='||key==='+')&&!mod){const r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,1.25)}
+ if(key==='-'&&!mod){const r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,.8)}
+});
+addEventListener('keyup',e=>{if(e.key===' ')space=false});
+document.getElementById('bUndo').onclick=undo;document.getElementById('bRedo').onclick=redo;document.getElementById('bFit').onclick=fit;
+document.getElementById('bIn').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,1.25)};
+document.getElementById('bOut').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,.8)};
+let moved=false;const ro=new ResizeObserver(()=>{if(!moved&&S)fit();else render()});ro.observe(svg);
+
+/* ---------- boot ---------- */
+function start(d){
+ let st=d&&d.S;
+ if(!st){try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
+ S=st&&Array.isArray(st.pts)?st:sample();
+ S.ops??=[];S.baths??=[];S.walls??=[];S.sel=null;if(!valid())S.step='outline';
+ panelR();
+ if(d&&d.V)V=d.V;
+ requestAnimationFrame(()=>{if(!(d&&d.V))fit();render()});
+ window.claude?.hot?.snapshot?.(()=>({S,V}));
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
